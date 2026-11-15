@@ -37,4 +37,5 @@ public interface ITaxPaymentInstructionService
         Guid instructionId,
         DateTimeOffset currentTime,
         CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaxPaymentInstructionDto>> GetInstructionsByClientIdAsync(Guid clientId, CancellationToken cancellationToken = default);
 }

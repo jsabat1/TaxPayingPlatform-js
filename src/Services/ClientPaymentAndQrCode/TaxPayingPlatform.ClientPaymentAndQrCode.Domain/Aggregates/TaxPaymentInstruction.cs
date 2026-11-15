@@ -3,9 +3,14 @@ using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Exceptions;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.ValueObjects;
 
 namespace TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Aggregates;
+
 //aggregate root:
 public sealed class TaxPaymentInstruction
+
 {
+
+    private TaxPaymentInstruction() { }
+
     public const int MinimumReceiptReferenceLength = 5;
 //
     private readonly List<BankTransferAttempt> _transferAttempts = new();

@@ -6,6 +6,10 @@ public sealed class BankTransferAttempt
     public string BankingApplicationName { get; }
     public DateTimeOffset InitiatedAt { get; }
     public bool IsConfirmed { get; private set; }
+
+
+// Private constructor for EF Core
+    private BankTransferAttempt() { BankingApplicationName = null!; }
 //internal, only tax payment instruction can create this
     internal BankTransferAttempt(string bankingApplicationName, DateTimeOffset initiatedAt)
     {

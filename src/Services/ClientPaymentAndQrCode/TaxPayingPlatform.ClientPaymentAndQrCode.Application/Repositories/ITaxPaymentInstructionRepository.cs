@@ -6,4 +6,5 @@ public interface ITaxPaymentInstructionRepository
 {
     Task<TaxPaymentInstruction?> GetByIdAsync(Guid instructionId, CancellationToken cancellationToken = default);
     Task SaveAsync(TaxPaymentInstruction instruction, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TaxPaymentInstruction>> GetByClientIdAsync(Guid clientId, CancellationToken cancellationToken = default);
 }

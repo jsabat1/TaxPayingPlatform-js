@@ -147,6 +147,13 @@ public sealed class TaxPaymentInstructionsController : ControllerBase
         }
     }
 
+    [HttpGet("client/{clientId:guid}")]
+    public async Task<ActionResult<IReadOnlyList<TaxPaymentInstructionDto>>> GetByClient(Guid clientId, CancellationToken cancellationToken)
+    {
+        var instructions = await _service.GetInstructionsByClientIdAsync(clientId, cancellationToken);
+        return Ok(instructions);
+    }
+
     private ActionResult MapDomainException(DomainException ex) => ex switch
     {
         TaxPaymentInstructionNotFoundException => NotFound(new { code = ex.Code, message = ex.Message }),

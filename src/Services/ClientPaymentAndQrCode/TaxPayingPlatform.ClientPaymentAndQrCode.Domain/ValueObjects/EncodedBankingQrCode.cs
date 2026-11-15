@@ -12,6 +12,14 @@ public sealed record EncodedBankingQrCode
     public string Payload { get; }
     public DateTimeOffset GeneratedAt { get; }
 
+// Private constructor for EF Core
+private EncodedBankingQrCode()
+    {
+        MicroAccountNumber = null!;
+        TaxAuthorityCode = null!;
+        Payload = null!;
+    }
+
     internal EncodedBankingQrCode(string microAccountNumber, decimal amount, string taxAuthorityCode, DateTimeOffset generatedAt)
     {
         if (amount <= 0)

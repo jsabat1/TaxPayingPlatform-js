@@ -129,4 +129,10 @@ public sealed class TaxPaymentInstructionService : ITaxPaymentInstructionService
                 .ToList(),
             instruction.PaymentReceiptReference,
             instruction.ConfirmedAt);
+
+    public async Task<IReadOnlyList<TaxPaymentInstructionDto>> GetInstructionsByClientIdAsync(Guid clientId, CancellationToken cancellationToken = default)
+    {
+    var instructions = await _repository.GetByClientIdAsync(clientId, cancellationToken);
+    return instructions.Select(MapToDto).ToList();
+    }
 }

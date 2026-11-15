@@ -1,17 +1,25 @@
-using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Repositories;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Services;
-using TaxPayingPlatform.ClientPaymentAndQrCode.Presentation.Infrastructure;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Infrastructure;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Infrastructure.Persistence.Seeders;
 
 var builder = WebApplication.CreateBuilder(args);
 
-//controllers for routing
 builder.Services.AddControllers();
 
-//Register service dependencies
-builder.Services.AddSingleton<ITaxPaymentInstructionRepository, InMemoryTaxPaymentInstructionRepository>();
+
 builder.Services.AddScoped<ITaxPaymentInstructionService, TaxPaymentInstructionService>();
 
+builder.Services.AddInfrastructure(builder.Configuration);
+
 var app = builder.Build();
+
+
+if (app.Environment.IsDevelopment())
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var seeder = scope.ServiceProvider.GetRequiredService<IPaymentDataSeeder>();
+    await seeder.SeedAsync();
+}
 
 app.UseHttpsRedirection();
 app.MapControllers();
