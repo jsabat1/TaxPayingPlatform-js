@@ -151,4 +151,14 @@ public sealed class TaxPaymentInstruction
 
         Status = TaxPaymentStatus.Overdue;
     }
+    public void EnsureCanBeDeleted()
+    {
+        if (Status is TaxPaymentStatus.Paid or TaxPaymentStatus.TransferInitiated)
+        {
+            throw new PaymentVerificationFailedException(
+                Id,
+                PaymentReceiptReference,
+                $"Cannot delete tax payment instruction while status is '{Status}'.");
+        }
+    }
 }

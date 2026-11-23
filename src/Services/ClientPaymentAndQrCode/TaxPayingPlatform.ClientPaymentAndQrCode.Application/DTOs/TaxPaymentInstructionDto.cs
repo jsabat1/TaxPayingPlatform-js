@@ -1,5 +1,7 @@
+using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Aggregates;
+
 namespace TaxPayingPlatform.ClientPaymentAndQrCode.Application.DTOs;
-//sending directly to the user not domain
+
 public sealed record EncodedBankingQrCodeDto(
     string MicroAccountNumber,
     decimal Amount,
@@ -26,4 +28,30 @@ public sealed record TaxPaymentInstructionDto(
     EncodedBankingQrCodeDto? EncodedQrCode,
     IReadOnlyList<BankTransferAttemptDto> TransferAttempts,
     string? PaymentReceiptReference,
-    DateTimeOffset? ConfirmedAt);
+    DateTimeOffset? ConfirmedAt)
+{
+    public static TaxPaymentInstructionDto FromDomain(TaxPaymentInstruction instruction) =>
+        new(
+            instruction.Id,
+            instruction.ClientId,
+            instruction.MonthlyTaxSettlementId,
+            instruction.ObligationAmount,
+            instruction.MicroAccountNumber,
+            instruction.TaxAuthorityCode,
+            instruction.PaymentDeadline,
+            instruction.Status.ToString(),
+            instruction.IsQrCodeDisplayed,
+            instruction.EncodedQrCode is null
+                ? null
+                : new EncodedBankingQrCodeDto(
+                    instruction.EncodedQrCode.MicroAccountNumber,
+                    instruction.EncodedQrCode.Amount,
+                    instruction.EncodedQrCode.TaxAuthorityCode,
+                    instruction.EncodedQrCode.Payload,
+                    instruction.EncodedQrCode.GeneratedAt),
+            instruction.TransferAttempts
+                .Select(a => new BankTransferAttemptDto(a.Id, a.BankingApplicationName, a.InitiatedAt, a.IsConfirmed))
+                .ToList(),
+            instruction.PaymentReceiptReference,
+            instruction.ConfirmedAt);
+}

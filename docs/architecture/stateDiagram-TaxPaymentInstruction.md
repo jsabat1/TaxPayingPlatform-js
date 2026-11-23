@@ -40,6 +40,7 @@ stateDiagram-v2
 | 'TaxPaymentInstruction' | Payment confirmation requires a valid ZUS/US receipt reference of at least 5 characters. | 'PaymentVerificationFailedException' |
 | 'TaxPaymentInstruction' | Tax obligation amount for QR code generation must be strictly greater than zero. | 'QrCodeGenerationFailedException' |
 | 'TaxPaymentInstruction' | Cannot mark a tax obligation as overdue before the payment deadline has actually expired. | 'PaymentVerificationFailedException' |
+| 'TaxPaymentInstruction' | Cannot delete a tax payment instruction that is already marked as Paid or has a bank transfer in progress (TransferInitiated). | 'PaymentVerificationFailedException' |
 
 3. Given-When-Then specification:
 

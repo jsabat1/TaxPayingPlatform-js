@@ -206,4 +206,42 @@ public class TaxPaymentInstructionTests
         Assert.Equal(instruction.Id, ex.InstructionId);
         Assert.Equal(invalidReceipt, ex.AttemptedReceiptReference);
     }
+    [Fact]
+    public void EnsureCanBeDeleted_WhenInstructionIsPaid_ThrowsPaymentVerificationFailedException()
+    {
+        // Arrange
+        var instruction = new TaxPaymentInstruction(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            950.00m,
+            ValidMicroAccount,
+            "ZUS-DRA",
+            FutureDeadline);
+        instruction.GenerateBankingPaymentQrCode();
+        instruction.ConfirmTaxPaymentCompletion("RECEIPT-ZUS-2026-0001", FutureDeadline.AddDays(-1));
+
+        // Act
+        var ex = Assert.Throws<PaymentVerificationFailedException>(() => instruction.EnsureCanBeDeleted());
+
+        // Assert
+        Assert.Equal("payment_instruction.verification_failed", ex.Code);
+        Assert.Equal(TaxPaymentStatus.Paid, instruction.Status);
+    }
+
+    [Fact]
+    public void EnsureCanBeDeleted_WhenInstructionIsPending_DoesNotThrow()
+    {
+        // Arrange
+        var instruction = new TaxPaymentInstruction(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            500.00m,
+            ValidMicroAccount,
+            "US-VAT7",
+            FutureDeadline);
+
+        // Act & Assert
+        var exception = Record.Exception(() => instruction.EnsureCanBeDeleted());
+        Assert.Null(exception);
+    }
 }

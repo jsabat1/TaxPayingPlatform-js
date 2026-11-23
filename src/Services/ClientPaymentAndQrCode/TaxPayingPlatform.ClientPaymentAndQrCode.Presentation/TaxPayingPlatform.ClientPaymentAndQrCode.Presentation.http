@@ -1,6 +1,68 @@
-@TaxPayingPlatform.ClientPaymentAndQrCode.Presentation_HostAddress = http://localhost:5153
+@baseUrl = http://localhost:5153/api/tax-payment-instructions
 
-GET {{TaxPayingPlatform.ClientPaymentAndQrCode.Presentation_HostAddress}}/weatherforecast/
+### 1. READ ALL – Verify seeded instructions (.AsNoTracking())
+GET {{baseUrl}}
 Accept: application/json
 
-###
+### 2. CREATE – Create a new Pending tax payment instruction (201 Created)
+# @name createInstruction
+POST {{baseUrl}}
+Content-Type: application/json
+
+{
+  "clientId": "11111111-1111-1111-1111-111111111111",
+  "monthlyTaxSettlementId": "22222222-2222-2222-2222-222222222222",
+  "obligationAmount": 1250.50,
+  "microAccountNumber": "12345678901234567890123456",
+  "taxAuthorityCode": "US-VAT7",
+  "paymentDeadline": "2026-12-20T23:59:59Z"
+}
+
+### 3. READ SINGLE – Fetch created instruction (.AsNoTracking())
+# @ref createInstruction
+GET {{baseUrl}}/{{createInstruction.instructionId}}
+Accept: application/json
+
+### 4. UPDATE (Domain Command) – Generate banking QR code (Pending -> QrCodeGenerated)
+# @ref createInstruction
+POST {{baseUrl}}/{{createInstruction.instructionId}}/qr-code
+
+### 5. UPDATE (Domain Command) – Initiate bank transfer (QrCodeGenerated -> TransferInitiated)
+# @ref createInstruction
+POST {{baseUrl}}/{{createInstruction.instructionId}}/initiate-transfer
+Content-Type: application/json
+
+{
+  "bankingApplicationName": "mBank Mobile"
+}
+
+### 6. DELETE GUARD – Attempt to delete while TransferInitiated (422 Unprocessable Entity)
+# @ref createInstruction
+DELETE {{baseUrl}}/{{createInstruction.instructionId}}
+
+### 7. UPDATE (Domain Command) – Confirm payment (TransferInitiated -> Paid)
+# @ref createInstruction
+POST {{baseUrl}}/{{createInstruction.instructionId}}/confirm-payment
+Content-Type: application/json
+
+{
+  "receiptReference": "RECEIPT-ZUS-2026-9981"
+}
+
+### 8. CREATE DELETABLE – Create a Pending instruction (201 Created)
+# @name deletableInstruction
+POST {{baseUrl}}
+Content-Type: application/json
+
+{
+  "clientId": "11111111-1111-1111-1111-111111111111",
+  "monthlyTaxSettlementId": "33333333-3333-3333-3333-333333333333",
+  "obligationAmount": 300.00,
+  "microAccountNumber": "12345678901234567890123456",
+  "taxAuthorityCode": "US-PIT5",
+  "paymentDeadline": "2026-12-20T23:59:59Z"
+}
+
+### 9. DELETE HAPPY PATH – Delete Pending instruction (204 No Content)
+# @ref deletableInstruction
+DELETE {{baseUrl}}/{{deletableInstruction.instructionId}}

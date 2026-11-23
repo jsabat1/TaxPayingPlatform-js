@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("TaxPayingPlatform.MultichannelNotification.Presentation")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3a0e45a3ad51ed817d88662131d6cb4653a16295")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+47bd6d1b4a62984eb24d32e7358fd4b9c4c9c1e3")]
 [assembly: System.Reflection.AssemblyProductAttribute("TaxPayingPlatform.MultichannelNotification.Presentation")]
 [assembly: System.Reflection.AssemblyTitleAttribute("TaxPayingPlatform.MultichannelNotification.Presentation")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

@@ -20,6 +20,22 @@ internal sealed class SqlTaxPaymentInstructionRepository : ITaxPaymentInstructio
             .FirstOrDefaultAsync(x => x.Id == instructionId, cancellationToken);
     }
 
+    public async Task<TaxPaymentInstruction?> GetByIdReadOnlyAsync(Guid instructionId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.TaxPaymentInstructions
+            .AsNoTracking()
+            .Include(x => x.TransferAttempts)
+            .FirstOrDefaultAsync(x => x.Id == instructionId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TaxPaymentInstruction>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.TaxPaymentInstructions
+            .AsNoTracking()
+            .Include(x => x.TransferAttempts)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<TaxPaymentInstruction>> GetByClientIdAsync(Guid clientId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.TaxPaymentInstructions
@@ -35,6 +51,13 @@ internal sealed class SqlTaxPaymentInstructionRepository : ITaxPaymentInstructio
         {
             await _dbContext.TaxPaymentInstructions.AddAsync(instruction, cancellationToken);
         }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task DeleteAsync(TaxPaymentInstruction instruction, CancellationToken cancellationToken = default)
+    {
+        _dbContext.TaxPaymentInstructions.Remove(instruction);
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 }

@@ -17,4 +17,8 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="TaxPayingPlatform.ClientPaymentAndQrCode.Application.Tests" />
+  </ItemGroup>
+
 </Project>
