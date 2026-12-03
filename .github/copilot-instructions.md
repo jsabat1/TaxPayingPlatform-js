@@ -4,7 +4,9 @@
 Before generating or modifying any code, always read the design specifications:
 - `docs/architecture/aggregates-and-invariants.md` – Ubiquitous Language glossary, Value Objects (`EncodedBankingQrCode`, `TaxAmount`, `MicroAccountNumber`, `NotificationPreferences`), strongly-typed IDs, and validation rules.
 - `docs/architecture/stateDiagram-TaxPaymentInstruction.md` – lifecycle state machine for `TaxPaymentInstruction`, allowed state transitions, forbidden operations, delete preconditions, and Given-When-Then scenarios.
-- `docs/architecture/context-map.md` – Bounded Contexts map and Anti-Corruption Layer (ACL) port contract and mapping table (once added from Architecture Lab 3).
+- `docs/architecture/context-map.md` – Bounded Contexts map and Anti-Corruption Layer (ACL) port contract and mapping table.
+- `docs/architecture/fitness-functions.md` – Architectural Fitness Functions (`FF-01`..`FF-07`), `NetArchTest.Rules` guard predicates, database schema isolation (`sys.foreign_keys = 0`), and API versioning / Tolerant Reader policy.
+- `docs/contracts/openapi-client-payment.yaml` – Authoritative OpenAPI 3.1.0 Contract-First specification (`/api/v1/tax-payment-instructions/*`) for `ClientPaymentAndQrCode` inter-service communication.
 
 NEVER invent new names for domain classes, exceptions, or Value Objects when they are already defined in `docs/architecture/`.
 
@@ -47,3 +49,12 @@ Each Bounded Context under `src/Services/<Context>/` follows 4 layers (active im
 - Follow `Arrange – Act – Assert` (AAA) and naming `Method_WhenCondition_ShouldExpectedResult`.
 - Assert exact `DomainException` types, their `Code`, and unchanged aggregate state on failure.
 - NEVER write tautological tests (asserting return values configured on a mock of the system under test).
+
+## 8. Architectural Fitness Functions (FF-01..FF-07) & API Contract Governance
+- **FF-01 (Domain Purity):** `TaxPayingPlatform.ClientPaymentAndQrCode.Domain` must have ZERO references to `.Application`, `.Infrastructure`, `.Presentation`, `Microsoft.EntityFrameworkCore`, `Microsoft.AspNetCore`, `System.Net.Http`, `Confluent.Kafka`, `System.Text.Json`, or persistence attributes.
+- **FF-02 (Invariant Encapsulation):** NEVER add `public set` to aggregates, entities, or Value Objects in `*.Domain`. Protect `INV-01`..`INV-06` via domain methods and throw `sealed` `DomainException` subclasses with `snake_case` `Code`.
+- **FF-03 (Application & CQRS Encapsulation):** `*.Application` must not reference `*.Infrastructure`, `*.Presentation`, or EF Core. All `*CommandHandler` and `*QueryHandler` classes must be `internal sealed` (registered via `AddApplication()`).
+- **FF-04 (ACL Tightness):** Keep all foreign banking DTOs (`PRZELEW_QR_REQ_DTO`, `PRZELEW_QR_ODP_DTO`, `POTW_ZUS_ODP_DTO`), `PolishBankingModelTranslator`, `PolishBankingHttpAdapter`, and `PolishBankingQrAcl` inside `*.Infrastructure.Acl` marked `internal sealed`. NEVER leak `_DTO` types or `KOD_BL` codes into `IPolishBankingQrGatewayPort` or `.Domain`.
+- **FF-05 (Microservice Isolation):** NEVER add direct `<ProjectReference>` or namespace dependencies between `ClientPaymentAndQrCode`, `TaxObligationManagement`, and `MultichannelNotification`, and NEVER create cross-schema `FOREIGN KEY` constraints or SQL `JOIN`s across `client_payment.*`, `tax_obligation.*`, and `multichannel_notification.*`. If the Lab 3 Shared Kernel (`TaxAmount`, `MicroAccountNumber`) is extracted, place it exclusively in a dedicated, zero-dependency `TaxPayingPlatform.SharedKernel` project.
+- **FF-06 & FF-07 (Contract-First, Versioning & SLOs):** Treat `docs/contracts/openapi-client-payment.yaml` as the single source of truth for `/api/v1/tax-payment-instructions/*`. Enforce `Idempotency-Key` (UUID) on all `POST` endpoints, RFC 9457 `ProblemDetails` (`application/problem+json` + `errorCode`) on errors, and SLO targets (`p95 < 400 ms`, `5xx < 0.5%`, `0` duplicates).
+- **Backward Compatibility & Tolerant Reader:** NEVER make in-place breaking changes to `/api/v1/` (use Expand -> Migrate/Sunset RFC 8594 -> Contract with `/api/v2/`). HTTP clients in downstream services (e.g., `MultichannelNotification`) must use private minimal DTOs, ignore unknown JSON response fields, and map `Status` with a safe default fallback branch.

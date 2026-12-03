@@ -1,0 +1,643 @@
+openapi: 3.1.0
+info:
+  title: TaxPayingPlatform ClientPaymentAndQrCode Microservice API
+  version: 1.0.0
+  description: >-
+    Public Contract-First API (Published Language / Customer-Supplier upstream
+    contract) for the TaxPayingPlatform.ClientPaymentAndQrCode Core microservice.
+    Exposes tax payment instruction lifecycle operations triggered from approved
+    monthly tax settlements (TaxObligationManagement) and read-only status
+    queries consumed by MultichannelNotification for deadline reminders.
+  contact:
+    name: TaxPayingPlatform ClientPaymentAndQrCode Team
+
+servers:
+  - url: http://localhost:5153
+    description: Local development environment (TaxPayingPlatform.ClientPaymentAndQrCode.Presentation launchSettings.json)
+  - url: http://taxpaying-client-payment-api:8080
+    description: Internal Docker Compose network (calls from TaxObligationManagement and MultichannelNotification)
+
+tags:
+  - name: TaxPaymentInstructions
+    description: >-
+      Creation, status lookup, Polish banking QR code generation, mobile bank
+      transfer initiation, and ZUS/US payment receipt confirmation.
+
+paths:
+  /api/v1/tax-payment-instructions:
+    post:
+      tags:
+        - TaxPaymentInstructions
+      operationId: createTaxPaymentInstruction
+      summary: Creates a new pending tax payment instruction for an approved monthly tax settlement
+      description: >-
+        Registers a new TaxPaymentInstruction aggregate in the Pending state
+        with validated TaxAmount, MicroAccountNumber, and TaxAuthorityCode
+        constraints. Idempotent when invoked repeatedly with the same
+        Idempotency-Key header.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaxPaymentInstructionRequest'
+            examples:
+              vatMonthlySettlement:
+                summary: Monthly VAT-7 obligation in PLN with 26-digit Polish tax micro-account
+                value:
+                  clientId: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                  monthlyTaxSettlementId: "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b"
+                  obligationAmount: 1450.75
+                  currency: "PLN"
+                  microAccountNumber: "12345678901234567890123456"
+                  taxAuthorityCode: "US-VAT7"
+                  paymentDeadline: "2026-12-25T23:59:59Z"
+      responses:
+        '201':
+          description: Tax payment instruction created in the Pending state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxPaymentInstructionDto'
+        '400':
+          description: Input validation failed at contract edge (e.g. negative amount, non-26-digit micro-account, invalid ISO currency, missing Idempotency-Key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Referenced client or monthly tax settlement context resource was not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency conflict (same Idempotency-Key reused with a different request payload)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Domain invariant violation while initializing TaxPaymentInstruction
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Persistence store or downstream dependency is temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/tax-payment-instructions/{instructionId}:
+    get:
+      tags:
+        - TaxPaymentInstructions
+      operationId: getTaxPaymentInstructionStatus
+      summary: Retrieves the current lifecycle status and details of a tax payment instruction
+      description: >-
+        Read-only (AsNoTracking) query consumed by MultichannelNotification
+        (Customer-Supplier relationship) and the taxpayer portal to inspect
+        current TaxPaymentStatus, PaymentDeadline, and confirmation state.
+      parameters:
+        - $ref: '#/components/parameters/InstructionIdPath'
+      responses:
+        '200':
+          description: Current state of the requested TaxPaymentInstruction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxPaymentInstructionDto'
+              examples:
+                qrGeneratedInstruction:
+                  summary: Tax payment instruction with generated Polish banking QR code
+                  value:
+                    instructionId: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                    clientId: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    monthlyTaxSettlementId: "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b"
+                    obligationAmount: 1450.75
+                    currency: "PLN"
+                    microAccountNumber: "12345678901234567890123456"
+                    taxAuthorityCode: "US-VAT7"
+                    paymentDeadline: "2026-12-25T23:59:59Z"
+                    status: "QrCodeGenerated"
+                    isQrCodeDisplayed: false
+                    encodedQrCode:
+                      microAccountNumber: "12345678901234567890123456"
+                      amount: 1450.75
+                      currency: "PLN"
+                      taxAuthorityCode: "US-VAT7"
+                      payload: "||PL|12345678901234567890123456|145075|US-VAT7|||"
+                      generatedAt: "2026-12-01T10:15:00Z"
+                    transferAttempts: []
+                    paymentReceiptReference: null
+                    confirmedAt: null
+        '400':
+          description: Malformed instructionId path parameter (must be a valid UUID)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: TaxPaymentInstruction not found (payment_instruction.not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Service temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/tax-payment-instructions/{instructionId}/qr-codes:
+    post:
+      tags:
+        - TaxPaymentInstructions
+      operationId: generateBankingPaymentQrCode
+      summary: Generates and registers a standardized Polish banking QR code for the instruction
+      description: >-
+        Transitions TaxPaymentInstruction to QrCodeGenerated, constructs the
+        immutable EncodedBankingQrCode Value Object (enforcing INV-01 and INV-04),
+        and registers the QR instruction via IPolishBankingQrGatewayPort (ACL).
+        Idempotent when invoked repeatedly with the same Idempotency-Key.
+      parameters:
+        - $ref: '#/components/parameters/InstructionIdPath'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      responses:
+        '200':
+          description: Polish banking QR code generated and attached to the instruction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxPaymentInstructionDto'
+              examples:
+                generatedQrCode:
+                  summary: EncodedBankingQrCode generated for US-VAT7 obligation
+                  value:
+                    instructionId: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+                    clientId: "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+                    monthlyTaxSettlementId: "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b"
+                    obligationAmount: 1450.75
+                    currency: "PLN"
+                    microAccountNumber: "12345678901234567890123456"
+                    taxAuthorityCode: "US-VAT7"
+                    paymentDeadline: "2026-12-25T23:59:59Z"
+                    status: "QrCodeGenerated"
+                    isQrCodeDisplayed: false
+                    encodedQrCode:
+                      microAccountNumber: "12345678901234567890123456"
+                      amount: 1450.75
+                      currency: "PLN"
+                      taxAuthorityCode: "US-VAT7"
+                      payload: "||PL|12345678901234567890123456|145075|US-VAT7|||"
+                      generatedAt: "2026-12-01T10:15:00Z"
+                    transferAttempts: []
+                    paymentReceiptReference: null
+                    confirmedAt: null
+        '400':
+          description: Invalid instructionId, missing Idempotency-Key, or invalid QR generation input (payment_instruction.qr_code_generation_failed)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: TaxPaymentInstruction not found (payment_instruction.not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency conflict (same Idempotency-Key reused for a different instruction)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Domain invariant violated (INV-01 cannot regenerate QR for Paid obligation, or INV-04 invalid obligation parameters)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: External Polish Mobile Banking Gateway is temporarily unavailable (BankingGatewayIntegrationException / Circuit Breaker open)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/tax-payment-instructions/{instructionId}/bank-transfers:
+    post:
+      tags:
+        - TaxPaymentInstructions
+      operationId: initiateBankTransferViaQrCode
+      summary: Records initiation of a mobile bank transfer via the generated QR code
+      description: >-
+        Displays the QR code if not yet shown, validates that the instruction is
+        not overdue and that initiatedAt does not exceed PaymentDeadline (INV-02),
+        appends a new BankTransferAttempt child entity, and transitions the
+        aggregate to TransferInitiated.
+      parameters:
+        - $ref: '#/components/parameters/InstructionIdPath'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InitiateBankTransferRequest'
+            examples:
+              mobileBankingInitiation:
+                summary: Transfer initiated from mBank mobile application before deadline
+                value:
+                  bankingApplicationName: "mBank Mobile"
+                  initiatedAt: "2026-12-10T14:20:00Z"
+      responses:
+        '200':
+          description: BankTransferAttempt recorded and status transitioned to TransferInitiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxPaymentInstructionDto'
+        '400':
+          description: Contract input validation failed (e.g. empty bankingApplicationName or missing Idempotency-Key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: TaxPaymentInstruction not found (payment_instruction.not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency conflict (same Idempotency-Key reused with different transfer parameters)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Domain invariant violated (INV-02 deadline expired / Overdue, or QR code not yet generated)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: External Polish Mobile Banking Gateway or persistence layer temporarily unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+  /api/v1/tax-payment-instructions/{instructionId}/payment-confirmations:
+    post:
+      tags:
+        - TaxPaymentInstructions
+      operationId: confirmTaxPaymentCompletion
+      summary: Confirms completion of a tax payment with a ZUS/US receipt reference
+      description: >-
+        Verifies the ZUS/US receipt reference (minimum 5 characters per INV-03,
+        before PaymentDeadline per INV-02, verified via IPolishBankingQrGatewayPort),
+        marks the latest BankTransferAttempt as confirmed, and transitions
+        TaxPaymentInstruction to Paid.
+      parameters:
+        - $ref: '#/components/parameters/InstructionIdPath'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmTaxPaymentRequest'
+            examples:
+              zusReceiptConfirmation:
+                summary: Valid ZUS/US tax payment receipt confirmation before statutory deadline
+                value:
+                  receiptReference: "RECEIPT-ZUS-2026-9981"
+                  confirmedAt: "2026-12-10T14:25:00Z"
+      responses:
+        '200':
+          description: Payment confirmed and TaxPaymentInstruction transitioned to Paid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxPaymentInstructionDto'
+        '400':
+          description: Contract validation failed (e.g. receiptReference shorter than 5 characters or missing Idempotency-Key)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: TaxPaymentInstruction not found (payment_instruction.not_found)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Idempotency conflict (same Idempotency-Key reused with a different receiptReference)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Domain invariant violated (INV-02 deadline expired, INV-03 missing QR or invalid receipt, or instruction already Paid)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: External Polish Mobile Banking Gateway is temporarily unavailable (BankingGatewayIntegrationException)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
+components:
+  parameters:
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Unique business operation key (UUID) generated by the API consumer.
+        Prevents duplicate tax payment instructions, duplicate banking QR
+        registrations, or duplicate transfer attempts on HTTP retries.
+      schema:
+        type: string
+        format: uuid
+
+    InstructionIdPath:
+      name: instructionId
+      in: path
+      required: true
+      description: Unique identifier of the TaxPaymentInstruction aggregate (TaxPaymentInstructionId / UUID)
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    CreateTaxPaymentInstructionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - clientId
+        - monthlyTaxSettlementId
+        - obligationAmount
+        - currency
+        - microAccountNumber
+        - taxAuthorityCode
+        - paymentDeadline
+      properties:
+        clientId:
+          type: string
+          format: uuid
+          description: Taxpayer identifier (ClientId)
+        monthlyTaxSettlementId:
+          type: string
+          format: uuid
+          description: Approved settlement identifier from TaxObligationManagement (MonthlyTaxSettlementId)
+        obligationAmount:
+          type: number
+          format: decimal
+          minimum: 0.01
+          maximum: 10000000.00
+          description: Strictly positive monetary amount (Value Object TaxAmount.Value, INV-04)
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Three-letter ISO-4217 currency code (Value Object TaxAmount.Currency)
+          examples:
+            - "PLN"
+        microAccountNumber:
+          type: string
+          pattern: '^[0-9]{26}$'
+          description: Strictly 26-digit Polish individual tax micro-account (Value Object MicroAccountNumber, INV-04)
+          examples:
+            - "12345678901234567890123456"
+        taxAuthorityCode:
+          type: string
+          pattern: '^[A-Z0-9-]{2,16}$'
+          description: Polish tax authority or form target code (max 16 chars, e.g. US-VAT7, US-PIT5, ZUS-DRA)
+          examples:
+            - "US-VAT7"
+        paymentDeadline:
+          type: string
+          format: date-time
+          description: Statutory cut-off date and time in UTC (PaymentDeadline)
+
+    InitiateBankTransferRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - bankingApplicationName
+      properties:
+        bankingApplicationName:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Name of the taxpayer's Polish mobile banking application (BankTransferAttempt.BankingApplicationName)
+          examples:
+            - "mBank Mobile"
+        initiatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Optional UTC timestamp of transfer initiation (defaults to current UTC server time when null or omitted)
+
+    ConfirmTaxPaymentRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - receiptReference
+      properties:
+        receiptReference:
+          type: string
+          minLength: 5
+          maxLength: 100
+          description: ZUS/US payment confirmation receipt reference (minimum 5 characters per INV-03)
+          examples:
+            - "RECEIPT-ZUS-2026-9981"
+        confirmedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Optional UTC timestamp of payment confirmation (defaults to current UTC server time when null or omitted)
+
+    EncodedBankingQrCodeDto:
+      type: object
+      required:
+        - microAccountNumber
+        - amount
+        - currency
+        - taxAuthorityCode
+        - payload
+        - generatedAt
+      properties:
+        microAccountNumber:
+          type: string
+          pattern: '^[0-9]{26}$'
+        amount:
+          type: number
+          format: decimal
+          minimum: 0.01
+          maximum: 10000000.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        taxAuthorityCode:
+          type: string
+          pattern: '^[A-Z0-9-]{2,16}$'
+        payload:
+          type: string
+          maxLength: 256
+          description: Standardized Polish banking (ZBP 2D) QR code payload
+        generatedAt:
+          type: string
+          format: date-time
+
+    BankTransferAttemptDto:
+      type: object
+      required:
+        - attemptId
+        - bankingApplicationName
+        - initiatedAt
+        - isConfirmed
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+          description: BankTransferAttemptId
+        bankingApplicationName:
+          type: string
+          minLength: 2
+          maxLength: 100
+        initiatedAt:
+          type: string
+          format: date-time
+        isConfirmed:
+          type: boolean
+
+    TaxPaymentInstructionDto:
+      type: object
+      required:
+        - instructionId
+        - clientId
+        - monthlyTaxSettlementId
+        - obligationAmount
+        - currency
+        - microAccountNumber
+        - taxAuthorityCode
+        - paymentDeadline
+        - status
+        - isQrCodeDisplayed
+        - encodedQrCode
+        - transferAttempts
+        - paymentReceiptReference
+        - confirmedAt
+      properties:
+        instructionId:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+          format: uuid
+        monthlyTaxSettlementId:
+          type: string
+          format: uuid
+        obligationAmount:
+          type: number
+          format: decimal
+          minimum: 0.01
+          maximum: 10000000.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        microAccountNumber:
+          type: string
+          pattern: '^[0-9]{26}$'
+        taxAuthorityCode:
+          type: string
+          pattern: '^[A-Z0-9-]{2,16}$'
+        paymentDeadline:
+          type: string
+          format: date-time
+        status:
+          $ref: '#/components/schemas/TaxPaymentStatus'
+        isQrCodeDisplayed:
+          type: boolean
+        encodedQrCode:
+          oneOf:
+            - $ref: '#/components/schemas/EncodedBankingQrCodeDto'
+            - type: 'null'
+        transferAttempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/BankTransferAttemptDto'
+        paymentReceiptReference:
+          type:
+            - string
+            - 'null'
+          description: Confirmed ZUS/US receipt reference, or null until Paid
+        confirmedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: UTC confirmation timestamp, or null until Paid
+
+    TaxPaymentStatus:
+      type: string
+      enum:
+        - Pending
+        - QrCodeGenerated
+        - QrCodeDisplayed
+        - TransferInitiated
+        - Paid
+        - Overdue
+
+    ProblemDetails:
+      type: object
+      description: Standard RFC 9457 HTTP error envelope carrying the domain exception errorCode
+      required:
+        - type
+        - title
+        - status
+        - errorCode
+      properties:
+        type:
+          type: string
+          format: uri
+          examples:
+            - "https://taxpayingplatform.local/errors/payment_instruction.deadline_expired"
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type:
+            - string
+            - 'null'
+        instance:
+          type:
+            - string
+            - 'null'
+        errorCode:
+          type: string
+          description: Machine-readable snake_case domain exception code (DomainException.Code)
+          examples:
+            - "payment_instruction.deadline_expired"
+            - "payment_instruction.verification_failed"
+            - "payment_instruction.qr_code_generation_failed"
+            - "payment_instruction.not_found"
+            - "payment_instruction.validation_failed"
+            - "payment_instruction.idempotency_conflict"
+            - "banking_gateway.unavailable"
