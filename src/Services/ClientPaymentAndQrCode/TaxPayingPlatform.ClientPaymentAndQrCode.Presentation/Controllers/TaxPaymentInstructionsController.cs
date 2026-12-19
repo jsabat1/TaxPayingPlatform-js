@@ -3,6 +3,7 @@ using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Abstractions.Messagin
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.DTOs;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPaymentInstructions.Commands;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPaymentInstructions.Queries;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Ports;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Exceptions;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Presentation.Contracts;
 
@@ -94,6 +95,14 @@ public sealed class TaxPaymentInstructionsController : ControllerBase
         {
             return MapDomainException(ex);
         }
+        catch (BankingGatewayIntegrationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                code = "banking_gateway.unavailable",
+                message = ex.Message
+            });
+        }
     }
 
     [HttpPost("{instructionId:guid}/initiate-transfer")]
@@ -143,6 +152,14 @@ public sealed class TaxPaymentInstructionsController : ControllerBase
         catch (DomainException ex)
         {
             return MapDomainException(ex);
+        }
+        catch (BankingGatewayIntegrationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
+            {
+                code = "banking_gateway.unavailable",
+                message = ex.Message
+            });
         }
     }
 

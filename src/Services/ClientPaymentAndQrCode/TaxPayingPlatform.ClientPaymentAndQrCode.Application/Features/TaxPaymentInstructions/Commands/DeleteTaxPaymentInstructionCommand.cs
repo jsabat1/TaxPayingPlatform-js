@@ -5,7 +5,7 @@ namespace TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPayme
 
 public sealed record DeleteTaxPaymentInstructionCommand(Guid InstructionId) : ICommand<bool>;
 
-public sealed class DeleteTaxPaymentInstructionCommandHandler
+internal sealed class DeleteTaxPaymentInstructionCommandHandler
     : ICommandHandler<DeleteTaxPaymentInstructionCommand, bool>
 {
     private readonly ITaxPaymentInstructionRepository _repository;

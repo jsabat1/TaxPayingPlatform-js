@@ -6,7 +6,7 @@ namespace TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPayme
 
 public sealed record GetAllTaxPaymentInstructionsQuery : IQuery<IReadOnlyList<TaxPaymentInstructionDto>>;
 
-public sealed class GetAllTaxPaymentInstructionsQueryHandler
+internal sealed class GetAllTaxPaymentInstructionsQueryHandler
     : IQueryHandler<GetAllTaxPaymentInstructionsQuery, IReadOnlyList<TaxPaymentInstructionDto>>
 {
     private readonly ITaxPaymentInstructionRepository _repository;

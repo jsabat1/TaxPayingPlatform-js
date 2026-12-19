@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPaymentInstructions.Commands;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Features.TaxPaymentInstructions.Queries;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Ports;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Aggregates;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Exceptions;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Infrastructure.Persistence;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Infrastructure.Persistence.Repositories;
@@ -12,6 +14,20 @@ public sealed class TaxPaymentInstructionCqrsTests
 {
     private const string ValidMicroAccount = "12345678901234567890123456";
     private static readonly DateTimeOffset FutureDeadline = new(2026, 12, 20, 23, 59, 59, TimeSpan.Zero);
+
+    private sealed class AcceptingBankingGatewayStub : IPolishBankingQrGatewayPort
+    {
+        public Task<BankTransferDispatchRef> RegisterQrPaymentInstructionAsync(
+            TaxPaymentInstruction instruction,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BankTransferDispatchRef($"ELIXIR/2026/TEST/{instruction.Id:N}"));
+
+        public Task<BankTransferReceiptConfirmation> VerifyTransferReceiptAsync(
+            Guid instructionId,
+            string receiptReference,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new BankTransferReceiptConfirmation(receiptReference, DateTimeOffset.UtcNow));
+    }
 
     private static ClientPaymentDbContext CreateInMemoryDbContext()
     {
@@ -63,8 +79,10 @@ public sealed class TaxPaymentInstructionCqrsTests
         await using var dbContext = CreateInMemoryDbContext();
         var repository = new SqlTaxPaymentInstructionRepository(dbContext);
         var createHandler = new CreateTaxPaymentInstructionCommandHandler(repository);
-        var qrHandler = new GenerateBankingPaymentQrCodeCommandHandler(repository);
-        var confirmHandler = new ConfirmTaxPaymentCompletionCommandHandler(repository);
+        var bankingPort = new AcceptingBankingGatewayStub();
+        var qrHandler = new GenerateBankingPaymentQrCodeCommandHandler(repository, bankingPort);
+        var initiateHandler = new InitiateBankTransferViaQrCodeCommandHandler(repository);
+        var confirmHandler = new ConfirmTaxPaymentCompletionCommandHandler(repository, bankingPort);
         var getByIdHandler = new GetTaxPaymentInstructionByIdQueryHandler(repository);
 
         var created = await createHandler.HandleAsync(new CreateTaxPaymentInstructionCommand(
@@ -75,8 +93,14 @@ public sealed class TaxPaymentInstructionCqrsTests
             "ZUS-DRA",
             FutureDeadline));
 
+        var initiatedAt = FutureDeadline.AddDays(-2);
+
         // Act
         var withQr = await qrHandler.HandleAsync(new GenerateBankingPaymentQrCodeCommand(created.InstructionId));
+        await initiateHandler.HandleAsync(new InitiateBankTransferViaQrCodeCommand(
+            created.InstructionId,
+            "mBank Mobile",
+            initiatedAt));
         var paid = await confirmHandler.HandleAsync(new ConfirmTaxPaymentCompletionCommand(
             created.InstructionId,
             "RECEIPT-ZUS-2026-9981",
@@ -92,6 +116,10 @@ public sealed class TaxPaymentInstructionCqrsTests
         Assert.Equal("Paid", reloaded.Status);
         Assert.Equal("RECEIPT-ZUS-2026-9981", reloaded.PaymentReceiptReference);
         Assert.NotNull(reloaded.EncodedQrCode);
+        var attempt = Assert.Single(reloaded.TransferAttempts);
+        Assert.Equal("mBank Mobile", attempt.BankingApplicationName);
+        Assert.Equal(initiatedAt, attempt.InitiatedAt);
+        Assert.True(attempt.IsConfirmed);
     }
 
     [Fact]
@@ -100,7 +128,7 @@ public sealed class TaxPaymentInstructionCqrsTests
         // Arrange
         await using var dbContext = CreateInMemoryDbContext();
         var repository = new SqlTaxPaymentInstructionRepository(dbContext);
-        var handler = new GenerateBankingPaymentQrCodeCommandHandler(repository);
+        var handler = new GenerateBankingPaymentQrCodeCommandHandler(repository, new AcceptingBankingGatewayStub());
         var missingId = Guid.NewGuid();
 
         // Act & Assert
@@ -145,8 +173,9 @@ public sealed class TaxPaymentInstructionCqrsTests
         await using var dbContext = CreateInMemoryDbContext();
         var repository = new SqlTaxPaymentInstructionRepository(dbContext);
         var createHandler = new CreateTaxPaymentInstructionCommandHandler(repository);
-        var qrHandler = new GenerateBankingPaymentQrCodeCommandHandler(repository);
-        var confirmHandler = new ConfirmTaxPaymentCompletionCommandHandler(repository);
+        var bankingPort = new AcceptingBankingGatewayStub();
+        var qrHandler = new GenerateBankingPaymentQrCodeCommandHandler(repository, bankingPort);
+        var confirmHandler = new ConfirmTaxPaymentCompletionCommandHandler(repository, bankingPort);
         var deleteHandler = new DeleteTaxPaymentInstructionCommandHandler(repository);
         var getByIdHandler = new GetTaxPaymentInstructionByIdQueryHandler(repository);
 
@@ -172,5 +201,49 @@ public sealed class TaxPaymentInstructionCqrsTests
 
         var stillExists = await getByIdHandler.HandleAsync(new GetTaxPaymentInstructionByIdQuery(created.InstructionId));
         Assert.NotNull(stillExists);
+    }
+
+    [Fact]
+    public async Task GenerateQrCode_WhenBankingGatewayUnavailable_ThrowsIntegrationExceptionAndDoesNotPersistQrState()
+    {
+        // Arrange
+        await using var dbContext = CreateInMemoryDbContext();
+        var repository = new SqlTaxPaymentInstructionRepository(dbContext);
+        var createHandler = new CreateTaxPaymentInstructionCommandHandler(repository);
+        var failingPort = new FailingBankingGatewayStub();
+        var qrHandler = new GenerateBankingPaymentQrCodeCommandHandler(repository, failingPort);
+        var getByIdHandler = new GetTaxPaymentInstructionByIdQueryHandler(repository);
+
+        var created = await createHandler.HandleAsync(new CreateTaxPaymentInstructionCommand(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            750.00m,
+            ValidMicroAccount,
+            "US-VAT7",
+            FutureDeadline));
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BankingGatewayIntegrationException>(
+            () => qrHandler.HandleAsync(new GenerateBankingPaymentQrCodeCommand(created.InstructionId)));
+
+        dbContext.ChangeTracker.Clear();
+        var reloaded = await getByIdHandler.HandleAsync(new GetTaxPaymentInstructionByIdQuery(created.InstructionId));
+        Assert.NotNull(reloaded);
+        Assert.Equal("Pending", reloaded.Status);
+        Assert.Null(reloaded.EncodedQrCode);
+    }
+
+    private sealed class FailingBankingGatewayStub : IPolishBankingQrGatewayPort
+    {
+        public Task<BankTransferDispatchRef> RegisterQrPaymentInstructionAsync(
+            TaxPaymentInstruction instruction,
+            CancellationToken cancellationToken = default) =>
+            throw new BankingGatewayIntegrationException("Banking gateway temporarily unavailable.");
+
+        public Task<BankTransferReceiptConfirmation> VerifyTransferReceiptAsync(
+            Guid instructionId,
+            string receiptReference,
+            CancellationToken cancellationToken = default) =>
+            throw new BankingGatewayIntegrationException("Banking gateway temporarily unavailable.");
     }
 }

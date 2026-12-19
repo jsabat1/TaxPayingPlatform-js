@@ -39,6 +39,8 @@ internal sealed class TaxPaymentInstructionConfiguration : IEntityTypeConfigurat
             attempt.HasKey("Id");
             attempt.Property(a => a.Id).ValueGeneratedNever();
             attempt.Property(a => a.BankingApplicationName).HasMaxLength(100).IsRequired();
+            attempt.Property(a => a.InitiatedAt).IsRequired();
+            attempt.Property(a => a.IsConfirmed).IsRequired();
         });
 
         builder.Navigation(x => x.TransferAttempts)

@@ -13,7 +13,7 @@ public sealed record CreateTaxPaymentInstructionCommand(
     string TaxAuthorityCode,
     DateTimeOffset PaymentDeadline) : ICommand<TaxPaymentInstructionDto>;
 
-public sealed class CreateTaxPaymentInstructionCommandHandler
+internal sealed class CreateTaxPaymentInstructionCommandHandler
     : ICommandHandler<CreateTaxPaymentInstructionCommand, TaxPaymentInstructionDto>
 {
     private readonly ITaxPaymentInstructionRepository _repository;

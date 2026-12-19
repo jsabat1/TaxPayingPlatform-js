@@ -944,6 +944,7 @@
       },
       "TaxPayingPlatform.ClientPaymentAndQrCode.Application/1.0.0": {
         "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
           "TaxPayingPlatform.ClientPaymentAndQrCode.Domain": "1.0.0"
         },
         "runtime": {

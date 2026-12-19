@@ -10,7 +10,7 @@ public sealed record InitiateBankTransferViaQrCodeCommand(
     string BankingApplicationName,
     DateTimeOffset InitiatedAt) : ICommand<TaxPaymentInstructionDto>;
 
-public sealed class InitiateBankTransferViaQrCodeCommandHandler
+internal sealed class InitiateBankTransferViaQrCodeCommandHandler
     : ICommandHandler<InitiateBankTransferViaQrCodeCommand, TaxPaymentInstructionDto>
 {
     private readonly ITaxPaymentInstructionRepository _repository;

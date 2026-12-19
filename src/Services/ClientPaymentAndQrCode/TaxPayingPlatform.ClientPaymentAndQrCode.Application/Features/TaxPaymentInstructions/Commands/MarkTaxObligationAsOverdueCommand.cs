@@ -9,7 +9,7 @@ public sealed record MarkTaxObligationAsOverdueCommand(
     Guid InstructionId,
     DateTimeOffset CurrentTime) : ICommand<TaxPaymentInstructionDto>;
 
-public sealed class MarkTaxObligationAsOverdueCommandHandler
+internal sealed class MarkTaxObligationAsOverdueCommandHandler
     : ICommandHandler<MarkTaxObligationAsOverdueCommand, TaxPaymentInstructionDto>
 {
     private readonly ITaxPaymentInstructionRepository _repository;

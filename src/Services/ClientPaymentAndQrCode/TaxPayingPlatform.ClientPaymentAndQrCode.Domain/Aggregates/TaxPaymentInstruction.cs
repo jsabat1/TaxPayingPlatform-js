@@ -9,7 +9,11 @@ public sealed class TaxPaymentInstruction
 
 {
 
-    private TaxPaymentInstruction() { }
+    private TaxPaymentInstruction()
+    {
+        MicroAccountNumber = null!;
+        TaxAuthorityCode = null!;
+    }
 
     public const int MinimumReceiptReferenceLength = 5;
 //

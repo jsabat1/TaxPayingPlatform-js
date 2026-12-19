@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("TaxPayingPlatform.TaxObligationManagement.Presentation")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e24abab34c0365dc7dfe1aeb1bfd02abee2cd1b7")]
 [assembly: System.Reflection.AssemblyProductAttribute("TaxPayingPlatform.TaxObligationManagement.Presentation")]
 [assembly: System.Reflection.AssemblyTitleAttribute("TaxPayingPlatform.TaxObligationManagement.Presentation")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
