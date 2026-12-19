@@ -67,7 +67,7 @@ public sealed class TaxPaymentInstructionCqrsTests
         // Assert
         Assert.NotNull(fetchedById);
         Assert.Equal(created.InstructionId, fetchedById.InstructionId);
-        Assert.Equal("Pending", fetchedById.Status);
+        Assert.Equal(TaxPaymentStatus.Pending, fetchedById.Status);
         Assert.Single(fetchedAll);
         Assert.Empty(dbContext.ChangeTracker.Entries()); // Confirms AsNoTracking() on Read queries
     }
@@ -110,10 +110,10 @@ public sealed class TaxPaymentInstructionCqrsTests
         var reloaded = await getByIdHandler.HandleAsync(new GetTaxPaymentInstructionByIdQuery(created.InstructionId));
 
         // Assert
-        Assert.Equal("QrCodeGenerated", withQr.Status);
-        Assert.Equal("Paid", paid.Status);
+        Assert.Equal(TaxPaymentStatus.QrCodeGenerated, withQr.Status);
+        Assert.Equal(TaxPaymentStatus.Paid, paid.Status);
         Assert.NotNull(reloaded);
-        Assert.Equal("Paid", reloaded.Status);
+        Assert.Equal(TaxPaymentStatus.Paid, reloaded.Status);
         Assert.Equal("RECEIPT-ZUS-2026-9981", reloaded.PaymentReceiptReference);
         Assert.NotNull(reloaded.EncodedQrCode);
         var attempt = Assert.Single(reloaded.TransferAttempts);
@@ -229,7 +229,7 @@ public sealed class TaxPaymentInstructionCqrsTests
         dbContext.ChangeTracker.Clear();
         var reloaded = await getByIdHandler.HandleAsync(new GetTaxPaymentInstructionByIdQuery(created.InstructionId));
         Assert.NotNull(reloaded);
-        Assert.Equal("Pending", reloaded.Status);
+        Assert.Equal(TaxPaymentStatus.Pending, reloaded.Status);
         Assert.Null(reloaded.EncodedQrCode);
     }
 

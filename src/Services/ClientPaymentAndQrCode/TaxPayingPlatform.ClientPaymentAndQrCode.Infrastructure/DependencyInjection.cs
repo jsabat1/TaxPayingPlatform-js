@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Abstractions.Idempotency;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Ports;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Application.Repositories;
 using TaxPayingPlatform.ClientPaymentAndQrCode.Infrastructure.Acl;
@@ -26,7 +27,7 @@ public static class DependencyInjection
             else
             {
                 var connectionString = configuration.GetConnectionString("TaxPaymentDb") 
-                    ?? throw new InvalidOperationException("Missing connection string");
+                    ?? throw new InvalidOperationException("Missing connection string 'TaxPaymentDb'.");
                 options.UseSqlServer(connectionString, sqlOptions =>
                 {
                     sqlOptions.MigrationsHistoryTable("__EFMigrationsHistory", "client_payment");
@@ -34,7 +35,22 @@ public static class DependencyInjection
             }
         });
 
+        string? redisConnection = configuration.GetConnectionString("Redis");
+        if (!string.IsNullOrWhiteSpace(redisConnection))
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = redisConnection;
+                options.InstanceName = "taxpaying:client-payment:";
+            });
+        }
+        else
+        {
+            services.AddDistributedMemoryCache();
+        }
+
         services.AddScoped<ITaxPaymentInstructionRepository, SqlTaxPaymentInstructionRepository>();
+        services.AddScoped<IIdempotencyStore, SqlIdempotencyStore>();
         services.AddScoped<IPaymentDataSeeder, PaymentDataSeeder>();
 
         // Anti-Corruption Layer (ACL) for Polish Mobile Banking Gateway
@@ -69,5 +85,18 @@ public static class DependencyInjection
         services.AddScoped<IPolishBankingQrGatewayPort, PolishBankingQrAcl>();
 
         return services;
+    }
+
+    public static async Task ApplyClientPaymentMigrationsAsync(
+        this IServiceProvider services,
+        CancellationToken cancellationToken = default)
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        ClientPaymentDbContext dbContext = scope.ServiceProvider.GetRequiredService<ClientPaymentDbContext>();
+
+        if (dbContext.Database.IsRelational())
+        {
+            await dbContext.Database.MigrateAsync(cancellationToken);
+        }
     }
 }

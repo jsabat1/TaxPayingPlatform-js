@@ -15,8 +15,14 @@ internal sealed class TaxPaymentInstructionConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.ClientId).IsRequired();
         builder.Property(x => x.MonthlyTaxSettlementId).IsRequired();
         builder.Property(x => x.ObligationAmount).HasPrecision(18, 2).IsRequired();
+        builder.Property(x => x.Currency)
+            .HasColumnType("char(3)")
+            .HasMaxLength(3)
+            .IsFixedLength()
+            .IsRequired();
         builder.Property(x => x.MicroAccountNumber).HasMaxLength(26).IsRequired();
         builder.Property(x => x.TaxAuthorityCode).HasMaxLength(16).IsRequired();
+        builder.Property(x => x.PaymentReceiptReference).HasMaxLength(100);
         
         builder.Property(x => x.Status)
             .HasConversion<string>()
@@ -27,6 +33,7 @@ internal sealed class TaxPaymentInstructionConfiguration : IEntityTypeConfigurat
         {
             qr.Property(q => q.MicroAccountNumber).HasColumnName("QrMicroAccountNumber").HasMaxLength(26);
             qr.Property(q => q.Amount).HasColumnName("QrAmount").HasPrecision(18, 2);
+            qr.Property(q => q.Currency).HasColumnName("QrCurrency").HasColumnType("char(3)").HasMaxLength(3).IsFixedLength();
             qr.Property(q => q.TaxAuthorityCode).HasColumnName("QrTaxAuthorityCode").HasMaxLength(16);
             qr.Property(q => q.Payload).HasColumnName("QrPayload").HasMaxLength(256);
             qr.Property(q => q.GeneratedAt).HasColumnName("QrGeneratedAt");

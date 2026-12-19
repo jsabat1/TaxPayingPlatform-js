@@ -11,7 +11,8 @@ public sealed record CreateTaxPaymentInstructionCommand(
     decimal ObligationAmount,
     string MicroAccountNumber,
     string TaxAuthorityCode,
-    DateTimeOffset PaymentDeadline) : ICommand<TaxPaymentInstructionDto>;
+    DateTimeOffset PaymentDeadline,
+    string Currency = "PLN") : ICommand<TaxPaymentInstructionDto>;
 
 internal sealed class CreateTaxPaymentInstructionCommandHandler
     : ICommandHandler<CreateTaxPaymentInstructionCommand, TaxPaymentInstructionDto>
@@ -33,7 +34,8 @@ internal sealed class CreateTaxPaymentInstructionCommandHandler
             command.ObligationAmount,
             command.MicroAccountNumber,
             command.TaxAuthorityCode,
-            command.PaymentDeadline);
+            command.PaymentDeadline,
+            command.Currency);
 
         await _repository.SaveAsync(instruction, cancellationToken);
         return TaxPaymentInstructionDto.FromDomain(instruction);

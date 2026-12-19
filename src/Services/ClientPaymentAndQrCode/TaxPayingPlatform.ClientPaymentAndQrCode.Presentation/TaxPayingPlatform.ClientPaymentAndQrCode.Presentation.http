@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:5153/api/tax-payment-instructions
+@baseUrl = http://localhost:5153/api/v1/tax-payment-instructions
 
 ### 1. READ ALL – Verify seeded instructions (.AsNoTracking())
 GET {{baseUrl}}
@@ -8,61 +8,74 @@ Accept: application/json
 # @name createInstruction
 POST {{baseUrl}}
 Content-Type: application/json
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
 
 {
-  "clientId": "11111111-1111-1111-1111-111111111111",
-  "monthlyTaxSettlementId": "22222222-2222-2222-2222-222222222222",
-  "obligationAmount": 1250.50,
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "monthlyTaxSettlementId": "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b",
+  "obligationAmount": 1450.75,
+  "currency": "PLN",
   "microAccountNumber": "12345678901234567890123456",
   "taxAuthorityCode": "US-VAT7",
-  "paymentDeadline": "2027-12-20T23:59:59Z"
+  "paymentDeadline": "2027-12-25T23:59:59Z"
 }
 
-### 3. READ SINGLE – Fetch created instruction (.AsNoTracking())
+### 3. IDEMPOTENT REPLAY – Same Idempotency-Key and identical body (201 Created + Idempotent-Replayed: true)
+POST {{baseUrl}}
+Content-Type: application/json
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
+
+{
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "monthlyTaxSettlementId": "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b",
+  "obligationAmount": 1450.75,
+  "currency": "PLN",
+  "microAccountNumber": "12345678901234567890123456",
+  "taxAuthorityCode": "US-VAT7",
+  "paymentDeadline": "2027-12-25T23:59:59Z"
+}
+
+### 4. IDEMPOTENCY CONFLICT – Same Idempotency-Key with modified amount (409 Conflict ProblemDetails)
+POST {{baseUrl}}
+Content-Type: application/json
+Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000
+
+{
+  "clientId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "monthlyTaxSettlementId": "8d7c6b5a-4f3e-4210-9a8b-7c6d5e4f3a2b",
+  "obligationAmount": 2999.00,
+  "currency": "PLN",
+  "microAccountNumber": "12345678901234567890123456",
+  "taxAuthorityCode": "US-VAT7",
+  "paymentDeadline": "2027-12-25T23:59:59Z"
+}
+
+### 5. READ SINGLE – Fetch created instruction (.AsNoTracking())
 # @ref createInstruction
-GET {{baseUrl}}/{{createInstruction.instructionId}}
+GET {{baseUrl}}/{{createInstruction.response.body.instructionId}}
 Accept: application/json
 
-### 4. UPDATE (Domain Command) – Generate banking QR code (Pending -> QrCodeGenerated)
+### 6. GENERATE QR CODE – Pending -> QrCodeGenerated (200 OK)
 # @ref createInstruction
-POST {{baseUrl}}/{{createInstruction.instructionId}}/qr-code
+POST {{baseUrl}}/{{createInstruction.response.body.instructionId}}/qr-codes
+Idempotency-Key: 660e8400-e29b-41d4-a716-446655440001
 
-### 5. UPDATE (Domain Command) – Initiate bank transfer (QrCodeGenerated -> TransferInitiated)
+### 7. INITIATE BANK TRANSFER – QrCodeGenerated -> TransferInitiated (200 OK)
 # @ref createInstruction
-POST {{baseUrl}}/{{createInstruction.instructionId}}/initiate-transfer
+POST {{baseUrl}}/{{createInstruction.response.body.instructionId}}/bank-transfers
 Content-Type: application/json
+Idempotency-Key: 770e8400-e29b-41d4-a716-446655440002
 
 {
   "bankingApplicationName": "mBank Mobile"
 }
 
-### 6. DELETE GUARD – Attempt to delete while TransferInitiated (422 Unprocessable Entity)
+### 8. CONFIRM PAYMENT – TransferInitiated -> Paid (200 OK)
 # @ref createInstruction
-DELETE {{baseUrl}}/{{createInstruction.instructionId}}
-
-### 7. UPDATE (Domain Command) – Confirm payment (TransferInitiated -> Paid)
-# @ref createInstruction
-POST {{baseUrl}}/{{createInstruction.instructionId}}/confirm-payment
+POST {{baseUrl}}/{{createInstruction.response.body.instructionId}}/payment-confirmations
 Content-Type: application/json
+Idempotency-Key: 880e8400-e29b-41d4-a716-446655440003
 
 {
   "receiptReference": "RECEIPT-ZUS-2026-9981"
 }
-
-### 8. CREATE DELETABLE – Create a Pending instruction (201 Created)
-# @name deletableInstruction
-POST {{baseUrl}}
-Content-Type: application/json
-
-{
-  "clientId": "11111111-1111-1111-1111-111111111111",
-  "monthlyTaxSettlementId": "33333333-3333-3333-3333-333333333333",
-  "obligationAmount": 300.00,
-  "microAccountNumber": "12345678901234567890123456",
-  "taxAuthorityCode": "US-PIT5",
-  "paymentDeadline": "2027-12-20T23:59:59Z"
-}
-
-### 9. DELETE HAPPY PATH – Delete Pending instruction (204 No Content)
-# @ref deletableInstruction
-DELETE {{baseUrl}}/{{deletableInstruction.instructionId}}

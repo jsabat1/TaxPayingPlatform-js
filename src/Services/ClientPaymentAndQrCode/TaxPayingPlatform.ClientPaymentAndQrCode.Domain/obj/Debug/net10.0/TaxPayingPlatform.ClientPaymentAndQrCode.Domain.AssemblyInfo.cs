@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("TaxPayingPlatform.ClientPaymentAndQrCode.Domain")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e24abab34c0365dc7dfe1aeb1bfd02abee2cd1b7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+773f3825d9b99b20b9cdac88d07a7da05b4038be")]
 [assembly: System.Reflection.AssemblyProductAttribute("TaxPayingPlatform.ClientPaymentAndQrCode.Domain")]
 [assembly: System.Reflection.AssemblyTitleAttribute("TaxPayingPlatform.ClientPaymentAndQrCode.Domain")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

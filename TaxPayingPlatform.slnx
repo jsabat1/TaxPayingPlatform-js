@@ -20,5 +20,6 @@
   <Folder Name="/Tests/ClientPaymentAndQrCode/">
     <Project Path="tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.Application.Tests/TaxPayingPlatform.ClientPaymentAndQrCode.Application.Tests.csproj" />
     <Project Path="tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Tests/TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Tests.csproj" />
+    <Project Path="tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.IntegrationTests/TaxPayingPlatform.ClientPaymentAndQrCode.IntegrationTests.csproj" />
   </Folder>
 </Solution>

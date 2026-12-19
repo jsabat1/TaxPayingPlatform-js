@@ -8,6 +8,7 @@ internal sealed class ClientPaymentDbContext : DbContext
     public ClientPaymentDbContext(DbContextOptions<ClientPaymentDbContext> options) : base(options) { }
 
     public DbSet<TaxPaymentInstruction> TaxPaymentInstructions => Set<TaxPaymentInstruction>();
+    public DbSet<IdempotentRequestRecord> IdempotentRequests => Set<IdempotentRequestRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -11,6 +11,7 @@ public sealed class TaxPaymentInstruction
 
     private TaxPaymentInstruction()
     {
+        Currency = null!;
         MicroAccountNumber = null!;
         TaxAuthorityCode = null!;
     }
@@ -23,6 +24,7 @@ public sealed class TaxPaymentInstruction
     public Guid ClientId { get; }
     public Guid MonthlyTaxSettlementId { get; }
     public decimal ObligationAmount { get; private set; }
+    public string Currency { get; private set; }
     public string MicroAccountNumber { get; private set; }
     public string TaxAuthorityCode { get; private set; }
     public DateTimeOffset PaymentDeadline { get; private set; }
@@ -40,7 +42,8 @@ public sealed class TaxPaymentInstruction
         decimal obligationAmount,
         string microAccountNumber,
         string taxAuthorityCode,
-        DateTimeOffset paymentDeadline)
+        DateTimeOffset paymentDeadline,
+        string currency = "PLN")
     {
         //validate inputs on creation
         if (clientId == Guid.Empty)
@@ -49,10 +52,15 @@ public sealed class TaxPaymentInstruction
         if (monthlyTaxSettlementId == Guid.Empty)
             throw new ArgumentException("MonthlyTaxSettlementId cannot be empty.", nameof(monthlyTaxSettlementId));
 
+        var normalizedCurrency = currency?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (normalizedCurrency.Length != 3 || !normalizedCurrency.All(c => c is >= 'A' and <= 'Z'))
+            throw new ArgumentException("Currency must match ISO-4217 pattern ^[A-Z]{3}$.", nameof(currency));
+
         Id = Guid.NewGuid();
         ClientId = clientId;
         MonthlyTaxSettlementId = monthlyTaxSettlementId;
         ObligationAmount = obligationAmount;
+        Currency = normalizedCurrency;
         MicroAccountNumber = microAccountNumber ?? string.Empty;
         TaxAuthorityCode = taxAuthorityCode ?? string.Empty;
         PaymentDeadline = paymentDeadline;
@@ -70,7 +78,8 @@ public sealed class TaxPaymentInstruction
             MicroAccountNumber,
             ObligationAmount,
             TaxAuthorityCode,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            Currency);
 
         MicroAccountNumber = EncodedQrCode.MicroAccountNumber;
         TaxAuthorityCode = EncodedQrCode.TaxAuthorityCode;

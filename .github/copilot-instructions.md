@@ -14,7 +14,9 @@ NEVER invent new names for domain classes, exceptions, or Value Objects when the
 After every code change, verify the entire solution from the repository root:
 - Restore and build: `dotnet build`
 - Build without restore: `dotnet build --no-restore`
-- Run all unit and architecture tests: `dotnet test --no-build`
+- Run fast unit and architecture tests (no Docker required): `dotnet test tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.Domain.Tests tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.Application.Tests`
+- Run containerized integration tests (requires Docker Desktop / Docker Engine): `dotnet test tests/ClientPaymentAndQrCode/TaxPayingPlatform.ClientPaymentAndQrCode.IntegrationTests`
+- Run all unit, architecture, and integration tests: `dotnet test --no-build`
 - Run architectural guard tests only: `dotnet test --filter "FullyQualifiedName~CleanArchitectureGuardTests"`
 
 A task is considered complete ONLY when `dotnet test` reports `Failed: 0`.
@@ -45,10 +47,16 @@ Each Bounded Context under `src/Services/<Context>/` follows 4 layers (active im
 - **Read Path (Queries):** Fetch data using read-only repository methods (`GetByIdReadOnlyAsync`, `GetAllAsync`, `GetByClientIdAsync`) with `.AsNoTracking()` and project onto flat `*Dto` records.
 - **Anti-Corruption Layer (`.Infrastructure/Acl`):** Place clean domain ports (`I*Port`) in `.Application/Ports/` using only domain types. Keep all foreign `*_DTO` structures, `*Translator` (using `CultureInfo.InvariantCulture`), `*Adapter`, and `*Acl` classes inside `.Infrastructure/Acl/` marked `internal sealed`.
 
-## 7. Unit Testing Rules (xUnit)
-- Follow `Arrange – Act – Assert` (AAA) and naming `Method_WhenCondition_ShouldExpectedResult`.
-- Assert exact `DomainException` types, their `Code`, and unchanged aggregate state on failure.
-- NEVER write tautological tests (asserting return values configured on a mock of the system under test).
+## 7. Unit and Integration Testing Rules (xUnit & Testcontainers)
+- **Domain & Application Unit Tests:**
+  - Follow `Arrange – Act – Assert` (AAA) and naming `Method_WhenCondition_ShouldExpectedResult`.
+  - Assert exact `DomainException` types, their `Code`, and unchanged aggregate state on failure.
+  - NEVER write tautological tests (asserting return values configured on a mock of the system under test).
+- **Containerized Integration Tests (`tests/<Context>/*.IntegrationTests`):**
+  - **FORBIDDEN:** NEVER replace SQL Server or Redis with `UseInMemoryDatabase` (`Microsoft.EntityFrameworkCore.InMemory`) or inject `Mock<ITaxPaymentInstructionRepository>` / mocked repositories or handlers inside `WebApplicationFactory<Program>`.
+  - **REQUIRED:** Boot real ephemeral Docker containers via **Testcontainers for .NET** (`MsSqlContainer` and `RedisContainer`, and `KafkaContainer` when testing messaging) using `ICollectionFixture<T>` + `IAsyncLifetime`, inject dynamic connection strings via `ConfigureAppConfiguration`, and execute real EF Core migrations (`MigrateAsync()`).
+  - Assert raw JSON contract compliance (exact camelCase field names, `JsonValueKind.String` enum values, RFC 9457 `application/problem+json` with `errorCode`, `Idempotent-Replayed: true` header) rather than shallow `EnsureSuccessStatusCode()` checks.
+  - Always generate unique `Guid.NewGuid()` identifiers per `[Fact]` so tests sharing a collection container remain isolated.
 
 ## 8. Architectural Fitness Functions (FF-01..FF-07) & API Contract Governance
 - **FF-01 (Domain Purity):** `TaxPayingPlatform.ClientPaymentAndQrCode.Domain` must have ZERO references to `.Application`, `.Infrastructure`, `.Presentation`, `Microsoft.EntityFrameworkCore`, `Microsoft.AspNetCore`, `System.Net.Http`, `Confluent.Kafka`, `System.Text.Json`, or persistence attributes.
@@ -56,5 +64,9 @@ Each Bounded Context under `src/Services/<Context>/` follows 4 layers (active im
 - **FF-03 (Application & CQRS Encapsulation):** `*.Application` must not reference `*.Infrastructure`, `*.Presentation`, or EF Core. All `*CommandHandler` and `*QueryHandler` classes must be `internal sealed` (registered via `AddApplication()`).
 - **FF-04 (ACL Tightness):** Keep all foreign banking DTOs (`PRZELEW_QR_REQ_DTO`, `PRZELEW_QR_ODP_DTO`, `POTW_ZUS_ODP_DTO`), `PolishBankingModelTranslator`, `PolishBankingHttpAdapter`, and `PolishBankingQrAcl` inside `*.Infrastructure.Acl` marked `internal sealed`. NEVER leak `_DTO` types or `KOD_BL` codes into `IPolishBankingQrGatewayPort` or `.Domain`.
 - **FF-05 (Microservice Isolation):** NEVER add direct `<ProjectReference>` or namespace dependencies between `ClientPaymentAndQrCode`, `TaxObligationManagement`, and `MultichannelNotification`, and NEVER create cross-schema `FOREIGN KEY` constraints or SQL `JOIN`s across `client_payment.*`, `tax_obligation.*`, and `multichannel_notification.*`. If the Lab 3 Shared Kernel (`TaxAmount`, `MicroAccountNumber`) is extracted, place it exclusively in a dedicated, zero-dependency `TaxPayingPlatform.SharedKernel` project.
-- **FF-06 & FF-07 (Contract-First, Versioning & SLOs):** Treat `docs/contracts/openapi-client-payment.yaml` as the single source of truth for `/api/v1/tax-payment-instructions/*`. Enforce `Idempotency-Key` (UUID) on all `POST` endpoints, RFC 9457 `ProblemDetails` (`application/problem+json` + `errorCode`) on errors, and SLO targets (`p95 < 400 ms`, `5xx < 0.5%`, `0` duplicates).
+- **FF-06 & FF-07 (Contract-First, Versioning & SLOs):** Treat `docs/contracts/openapi-*.yaml` (specifically `docs/contracts/openapi-client-payment.yaml`) as the single, strict source of truth for all HTTP endpoints, routes (`/api/v1/tax-payment-instructions/*`), operation names, request/response DTO property names, nullability, and DataAnnotations validation constraints (`minimum`, `maximum`, `pattern`, `minLength`, `maxLength`).
+  - ALWAYS register `JsonStringEnumConverter` in `Program.cs` so domain enums (e.g., `TaxPaymentStatus`) serialize as contract-defined strings (`"Pending"`, `"QrCodeGenerated"`, `"Paid"`), NEVER integers.
+  - Enforce mandatory `Idempotency-Key` (UUID) header on all `POST` endpoints backed by persistent `client_payment.IdempotentRequests` with SHA-256 payload hashing: replay identical payloads with `Idempotent-Replayed: true`, and reject modified payloads under the same key with `409 Conflict` (`application/problem+json` + `errorCode: "payment_instruction.idempotency_conflict"`).
+  - Return RFC 9457 `ProblemDetails` (`application/problem+json` + `errorCode`) on all 4xx/5xx error responses, expose OpenAPI (`/openapi/v1.json`) and Scalar UI (`/scalar/v1`), and uphold SLO targets (`p95 < 400 ms`, `5xx < 0.5%`, `0` duplicates).
+  - Externalize all database, Redis, and Kafka connection strings and credentials through configuration and environment variables (commit `.env.example`, never `.env`, never hardcode secrets in C#).
 - **Backward Compatibility & Tolerant Reader:** NEVER make in-place breaking changes to `/api/v1/` (use Expand -> Migrate/Sunset RFC 8594 -> Contract with `/api/v2/`). HTTP clients in downstream services (e.g., `MultichannelNotification`) must use private minimal DTOs, ignore unknown JSON response fields, and map `Status` with a safe default fallback branch.

@@ -8,19 +8,26 @@ public sealed record EncodedBankingQrCode
 
     public string MicroAccountNumber { get; }
     public decimal Amount { get; }
+    public string Currency { get; }
     public string TaxAuthorityCode { get; }
     public string Payload { get; }
     public DateTimeOffset GeneratedAt { get; }
 
-// Private constructor for EF Core
-private EncodedBankingQrCode()
+    // Private constructor for EF Core
+    private EncodedBankingQrCode()
     {
         MicroAccountNumber = null!;
+        Currency = null!;
         TaxAuthorityCode = null!;
         Payload = null!;
     }
 
-    internal EncodedBankingQrCode(string microAccountNumber, decimal amount, string taxAuthorityCode, DateTimeOffset generatedAt)
+    internal EncodedBankingQrCode(
+        string microAccountNumber,
+        decimal amount,
+        string taxAuthorityCode,
+        DateTimeOffset generatedAt,
+        string currency = "PLN")
     {
         if (amount <= 0)
         {
@@ -33,6 +40,12 @@ private EncodedBankingQrCode()
             throw new QrCodeGenerationFailedException(amount, microAccountNumber ?? string.Empty, "Polish tax microaccount must consist of exactly 26 digits.");
         }
 
+        var normalizedCurrency = currency?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (normalizedCurrency.Length != 3 || !normalizedCurrency.All(c => c is >= 'A' and <= 'Z'))
+        {
+            throw new QrCodeGenerationFailedException(amount, normalizedAccount, "Currency must be a valid 3-letter ISO-4217 code.");
+        }
+
         if (string.IsNullOrWhiteSpace(taxAuthorityCode))
         {
             throw new QrCodeGenerationFailedException(amount, normalizedAccount, "Tax authority code cannot be empty.");
@@ -40,6 +53,7 @@ private EncodedBankingQrCode()
 
         MicroAccountNumber = normalizedAccount;
         Amount = amount;
+        Currency = normalizedCurrency;
         TaxAuthorityCode = taxAuthorityCode.Trim().ToUpperInvariant();
         GeneratedAt = generatedAt;
 
